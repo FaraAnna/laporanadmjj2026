@@ -1,0 +1,318 @@
+
+<h2 class="sr-only">Jadual perkiraan lesson per kursus dan pensyarah ADM JJ2026 — boleh filter dan sort mengikut pusat atau status.</h2>
+
+<style>
+  * { box-sizing: border-box; }
+  body, div { font-family: var(--font-sans); }
+  .wrap { padding: 0.5rem 0; }
+  .controls { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
+  input[type=text] { flex: 1; min-width: 160px; font-size: 13px; }
+  select { font-size: 13px; }
+  .stats { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .stat { background: var(--color-background-secondary); border-radius: 6px; padding: 8px 14px; font-size: 12px; color: var(--color-text-secondary); }
+  .stat b { font-size: 15px; font-weight: 500; color: var(--color-text-primary); display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  thead th { background: var(--color-background-secondary); color: var(--color-text-secondary); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; padding: 8px 10px; text-align: left; border-bottom: 0.5px solid var(--color-border-tertiary); cursor: pointer; white-space: nowrap; user-select: none; }
+  thead th:hover { color: var(--color-text-primary); }
+  thead th.sorted { color: var(--color-text-primary); }
+  tbody tr { border-bottom: 0.5px solid var(--color-border-tertiary); }
+  tbody tr:hover { background: var(--color-background-secondary); }
+  td { padding: 7px 10px; color: var(--color-text-primary); vertical-align: middle; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 500; white-space: nowrap; }
+  .c-e { background: #EAF3DE; color: #3B6D11; }
+  .c-s { background: #FAEEDA; color: #854F0B; }
+  .c-p { background: #FCEBEB; color: #A32D2D; }
+  .c-i { background: #F1EFE8; color: #5F5E5A; }
+  .pct-bar { display: flex; align-items: center; gap: 6px; }
+  .bar-bg { flex: 1; background: var(--color-border-tertiary); border-radius: 3px; height: 6px; min-width: 50px; }
+  .bar-fill { height: 6px; border-radius: 3px; }
+  .pct-text { font-size: 12px; font-weight: 500; min-width: 36px; text-align: right; }
+  .sort-arrow { font-size: 10px; margin-left: 3px; }
+  .empty { text-align: center; color: var(--color-text-tertiary); padding: 24px; font-size: 13px; }
+  .tabs { display: flex; gap: 0; margin-bottom: 14px; border-bottom: 0.5px solid var(--color-border-tertiary); }
+  .tab { padding: 7px 16px; font-size: 13px; cursor: pointer; color: var(--color-text-secondary); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab.active { color: var(--color-text-primary); border-bottom: 2px solid var(--color-text-primary); font-weight: 500; }
+</style>
+
+<div class="wrap">
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('pensyarah')" id="tab-pensyarah">Mengikut Pensyarah</div>
+    <div class="tab" onclick="switchTab('kursus')" id="tab-kursus">Mengikut Kursus</div>
+  </div>
+
+  <div class="controls">
+    <input type="text" id="searchBox" placeholder="Cari nama / pusat / kursus..." oninput="render()">
+    <select id="filterStatus" onchange="render()">
+      <option value="">Semua status</option>
+      <option value="Cemerlang">Cemerlang</option>
+      <option value="Sederhana">Sederhana</option>
+      <option value="Perlu Tindakan">Perlu Tindakan</option>
+      <option value="Tidak Aktif">Tidak Aktif</option>
+    </select>
+    <select id="filterPusat" onchange="render()">
+      <option value="">Semua pusat</option>
+    </select>
+  </div>
+
+  <div class="stats" id="statsBar"></div>
+  <div id="tableWrap"></div>
+</div>
+
+<script>
+const pensyarahData = [
+  {nama:"Al Dinnul Firdausi", pusat:"TVETMARA Sri Gading", kursus:"DUM20132 Eng. Mathematics 2", kelas:1, target:18, berjaya:18},
+  {nama:"Noor Asmida Mohd Saleh", pusat:"TVETMARA Kuala Lumpur", kursus:"NUK20032 Digital Entrepreneurship", kelas:1, target:12, berjaya:12},
+  {nama:"Fatimah Tun Zahrah", pusat:"TVETMARA Sg. Petani", kursus:"NUK20032 Digital Entrepreneurship", kelas:1, target:10, berjaya:10},
+  {nama:"Ahmad Quthaz Bin Azmi", pusat:"TVETMARA Jasin", kursus:"GMR10333 Supervisory Management", kelas:1, target:5, berjaya:5},
+  {nama:"Rosfaizah Binti Md Tawil", pusat:"TVETMARA Rembau", kursus:"DAM10222 Critical & Creative Thinking", kelas:1, target:5, berjaya:5},
+  {nama:"Ts. Ahmad Fakhrudin Bin Ahmad Faudzi", pusat:"TVETMARA Kemaman", kursus:"DPV10503 Engineering Drawing & CAD", kelas:1, target:3, berjaya:3},
+  {nama:"Ir Shahrizan Ahmad Shah", pusat:"TVETMARA Kemaman", kursus:"DKV21273 Statics", kelas:1, target:2, berjaya:2},
+  {nama:"Mazlan Hussain", pusat:"TVETMARA Kemaman", kursus:"DPV10503 Engineering Drawing & CAD", kelas:1, target:2, berjaya:2},
+  {nama:"Dr. Normala binti Mohamad", pusat:"TVETMARA Beseri", kursus:"NUK20032 Digital Entrepreneurship", kelas:2, target:24, berjaya:23},
+  {nama:"Azriza Binti Saad", pusat:"TVETMARA Balik Pulau", kursus:"NUK20032 Digital Entrepreneurship", kelas:2, target:36, berjaya:31},
+  {nama:"Zahtulffa Binti Tusimin", pusat:"TVETMARA Sri Gading", kursus:"DCV10203 Engineering Science", kelas:1, target:11, berjaya:9},
+  {nama:"Tun Mafiza Tun Majid", pusat:"TVETMARA Seberang Perai Utara", kursus:"NUK20032 Digital Entrepreneurship", kelas:1, target:10, berjaya:8},
+  {nama:"Azni Binti Che Ali", pusat:"TVETMARA Johor Bahru", kursus:"DUS10062 Penghayatan Akidah", kelas:2, target:16, berjaya:12},
+  {nama:"Asmidar Binti Johari", pusat:"TVETMARA Beseri", kursus:"NUK20032 Digital Entrepreneurship", kelas:3, target:36, berjaya:27},
+  {nama:"Asrul Efendi Bin Hassan", pusat:"TVETMARA Lumut", kursus:"DCV10173 Construction Technology", kelas:1, target:8, berjaya:6},
+  {nama:"Salihah Binti Sombar", pusat:"TVETMARA Sri Gading", kursus:"DUM20132 Eng. Mathematics 2", kelas:2, target:50, berjaya:32},
+  {nama:"Suriani Binti Sidek", pusat:"TVETMARA Sri Gading", kursus:"DKV10222 OSHA", kelas:1, target:11, berjaya:6},
+  {nama:"Tengku Akramin Mansor", pusat:"TVETMARA Balik Pulau", kursus:"DKV10222 OSHA", kelas:1, target:17, berjaya:9},
+  {nama:"Sazurini Binti Mat Zuki", pusat:"TVETMARA Sg. Petani", kursus:"DUM20132 Eng. Mathematics 2", kelas:2, target:24, berjaya:12},
+  {nama:"Nor Ain Binti Abas", pusat:"TVETMARA Sri Gading", kursus:"DCV10203 Engineering Science", kelas:1, target:25, berjaya:12},
+  {nama:"Hanna Hayzalina Binti Zainal", pusat:"TVETMARA Sri Gading", kursus:"DUM20132 Eng. Mathematics 2", kelas:2, target:36, berjaya:14},
+  {nama:"Lyssa Binti Daud", pusat:"TVETMARA Sri Gading", kursus:"DUM20132 Eng. Mathematics 2", kelas:3, target:54, berjaya:18},
+  {nama:"Khairul Anuar Nor Ahmad", pusat:"TVETMARA Sg. Petani", kursus:"DTJ31094 Design 3", kelas:1, target:14, berjaya:4},
+  {nama:"Fadlina Binti Sulaiman", pusat:"TVETMARA Lumut", kursus:"DFV20074 Network Fundamental", kelas:1, target:16, berjaya:4},
+  {nama:"Madihah Binti Yahaya", pusat:"TVETMARA Sri Gading", kursus:"DUM20132 Eng. Mathematics 2", kelas:3, target:54, berjaya:12},
+  {nama:"Mohd Zamri Bin Mamat", pusat:"TVETMARA Sri Gading", kursus:"DCV10173 Construction Technology", kelas:1, target:25, berjaya:5},
+  {nama:"Syuhaila Binti Sansudin", pusat:"TVETMARA Jasin", kursus:"DUE10092 English Communication", kelas:1, target:18, berjaya:3},
+  {nama:"Mohd Tarmizi Md Yusof", pusat:"TVETMARA Sri Gading", kursus:"DUM20132 Eng. Mathematics 2", kelas:2, target:36, berjaya:6},
+  {nama:"Ahmad Azim Bin Ahmad Shukri", pusat:"MJII Beranang", kursus:"NUK20032 Digital Entrepreneurship", kelas:1, target:8, berjaya:1},
+  {nama:"Syalila Binti Mohd Arshad", pusat:"TVETMARA Lumut", kursus:"DCV10203 Engineering Science (DCV)", kelas:1, target:10, berjaya:1},
+  {nama:"Wan Muhd Izzat Wan Ahmad", pusat:"TVETMARA Pasir Mas", kursus:"DKV20143 Physics", kelas:1, target:1, berjaya:0},
+  {nama:"Nun Azian Binti Othman", pusat:"TVETMARA Sg. Petani", kursus:"DUE10092 English Communication", kelas:1, target:18, berjaya:0},
+  {nama:"Myazaitul Akma Mohammad", pusat:"TVETMARA Sg. Petani", kursus:"NUM10192 Math for Automotive", kelas:1, target:15, berjaya:0},
+  {nama:"Norzita Hafizah Abd Radzuan", pusat:"TVETMARA Sg. Petani", kursus:"DUE10092 English Communication", kelas:1, target:8, berjaya:0},
+  {nama:"Mohd Talha Bin Sofian", pusat:"TVETMARA Masjid Tanah", kursus:"DKV10213 Engineering Science", kelas:1, target:9, berjaya:0},
+  {nama:"Muhyiaddin Abdul Qadir", pusat:"TVETMARA Masjid Tanah", kursus:"DKV10213 Engineering Science", kelas:1, target:17, berjaya:0},
+  {nama:"Muhammad Baidhawi", pusat:"TVETMARA Balik Pulau", kursus:"DCV10203 Engineering Science", kelas:1, target:12, berjaya:0},
+  {nama:"Ts. Asleeda Binti Ahmad", pusat:"TVETMARA Balik Pulau", kursus:"DUS10062 Penghayatan Akidah", kelas:1, target:12, berjaya:0},
+  {nama:"Mohd Haniez Md Akhair", pusat:"TVETMARA Petaling Jaya", kursus:"DUM20132 Eng. Mathematics 2", kelas:1, target:8, berjaya:0},
+  // Tidak aktif
+  {nama:"Mohd Alifudin Bin Mohd Jalani", pusat:"TVETMARA MJII", kursus:"DKV20143 Physics", kelas:0, target:0, berjaya:0, tidakAktif:true, sebab:"Pertukaran pensyarah"},
+  {nama:"Sharuniza Azuin Binti Abdul Rani", pusat:"TVETMARA Beseri", kursus:"NUK20032 Digital Entrepreneurship", kelas:0, target:0, berjaya:0, tidakAktif:true, sebab:"Tidak bersedia JJ2026"},
+  {nama:"Juniada Bt. Saari", pusat:"TVETMARA Pasir Mas", kursus:"DTA31475 Design 3", kelas:0, target:1, berjaya:0, tidakAktif:true, sebab:"Mohon latihan sistem"},
+  {nama:"Mohd Rashwan Bin Arshad", pusat:"TVETMARA Sri Gading", kursus:"DCV10173 Construction Technology", kelas:0, target:0, berjaya:0, tidakAktif:true, sebab:"Berpindah"},
+  {nama:"Ir Syukran Bin Zainol", pusat:"TVETMARA Masjid Tanah", kursus:"DKV10213 Engineering Science", kelas:0, target:0, berjaya:0, tidakAktif:true, sebab:"Tidak mengajar subjek ini"},
+  {nama:"Abdul Muhaimim Bin Idris", pusat:"TVETMARA Masjid Tanah", kursus:"DKV10213 Engineering Science", kelas:0, target:0, berjaya:0, tidakAktif:true, sebab:"Tidak mengajar subjek ini"},
+  {nama:"Siti Hawa Binti Mohamad", pusat:"TVETMARA Masjid Tanah", kursus:"DKV10213 Engineering Science", kelas:0, target:0, berjaya:0, tidakAktif:true, sebab:"Tidak mengajar subjek ini"},
+  {nama:"Fatimah Waatanie", pusat:"TVETMARA Jasin", kursus:"MES10033 Electrical Principles 1", kelas:0, target:0, berjaya:0, tidakAktif:true, sebab:"Kesukaran log in pelajar"},
+];
+
+const kursusData = [
+  {kod:"GMR10333", nama:"Supervisory Management", target:5, berjaya:5},
+  {kod:"DAM10222", nama:"Critical & Creative Thinking", target:5, berjaya:5},
+  {kod:"DPV10503", nama:"Engineering Drawing & CAD", target:4, berjaya:4},
+  {kod:"DKV21273", nama:"Statics (DKV)", target:3, berjaya:3},
+  {kod:"NUK20032", nama:"Digital Entrepreneurship", target:96, berjaya:74},
+  {kod:"DCV10173", nama:"Construction Technology", target:22, berjaya:15},
+  {kod:"DKV10222", nama:"OSHA", target:17, berjaya:9},
+  {kod:"DCV10203", nama:"Engineering Science (DCV)", target:100, berjaya:49},
+  {kod:"DUS10062", nama:"Penghayatan Akidah", target:40, berjaya:19},
+  {kod:"DUM20132", nama:"Engineering Mathematics 2", target:252, berjaya:99},
+  {kod:"DUE10092", nama:"English Communication", target:53, berjaya:19},
+  {kod:"DTJ31094", nama:"Design 3 (DTJ)", target:14, berjaya:4},
+  {kod:"DFV20074", nama:"Network Fundamental", target:16, berjaya:4},
+  {kod:"NUM10192", nama:"Math for Automotive", target:18, berjaya:3},
+  {kod:"DKV20143", nama:"Physics", target:0, berjaya:0},
+  {kod:"DTA31475", nama:"Design 3 (DTA)", target:1, berjaya:0},
+  {kod:"DKV10213", nama:"Engineering Science (DKV)", target:26, berjaya:0},
+  {kod:"DMV10203", nama:"Eng. Science (DMV)", target:24, berjaya:0},
+  {kod:"MES10033", nama:"Electrical Principles 1", target:0, berjaya:0},
+];
+
+let currentTab = 'pensyarah';
+let sortKey = 'berjaya';
+let sortDir = -1;
+
+function getStatus(pct, tidakAktif) {
+  if (tidakAktif) return {label:'Tidak Aktif', cls:'c-i'};
+  if (pct >= 80) return {label:'Cemerlang', cls:'c-e'};
+  if (pct >= 40) return {label:'Sederhana', cls:'c-s'};
+  return {label:'Perlu Tindakan', cls:'c-p'};
+}
+
+function barColor(pct) {
+  if (pct >= 80) return '#639922';
+  if (pct >= 40) return '#EF9F27';
+  return '#E24B4A';
+}
+
+function switchTab(t) {
+  currentTab = t;
+  sortKey = 'berjaya'; sortDir = -1;
+  document.getElementById('tab-pensyarah').classList.toggle('active', t==='pensyarah');
+  document.getElementById('tab-kursus').classList.toggle('active', t==='kursus');
+  document.getElementById('filterStatus').style.display = t==='pensyarah' ? '' : 'none';
+  document.getElementById('filterPusat').style.display = t==='pensyarah' ? '' : 'none';
+  render();
+}
+
+function sortBy(key) {
+  if (sortKey === key) sortDir *= -1;
+  else { sortKey = key; sortDir = -1; }
+  render();
+}
+
+function populatePusat() {
+  const sel = document.getElementById('filterPusat');
+  const pusat = [...new Set(pensyarahData.map(d => d.pusat))].sort();
+  pusat.forEach(p => {
+    const o = document.createElement('option');
+    o.value = p; o.textContent = p.replace('TVETMARA ','');
+    sel.appendChild(o);
+  });
+}
+
+function render() {
+  const q = document.getElementById('searchBox').value.toLowerCase();
+  const fStatus = document.getElementById('filterStatus').value;
+  const fPusat = document.getElementById('filterPusat').value;
+
+  if (currentTab === 'pensyarah') renderPensyarah(q, fStatus, fPusat);
+  else renderKursus(q);
+}
+
+function renderPensyarah(q, fStatus, fPusat) {
+  let data = pensyarahData.filter(d => {
+    const pct = d.target > 0 ? Math.round(d.berjaya/d.target*100) : (d.tidakAktif ? 0 : 0);
+    const st = getStatus(pct, d.tidakAktif).label;
+    const matchQ = !q || d.nama.toLowerCase().includes(q) || d.pusat.toLowerCase().includes(q) || d.kursus.toLowerCase().includes(q);
+    const matchS = !fStatus || st === fStatus;
+    const matchP = !fPusat || d.pusat === fPusat;
+    return matchQ && matchS && matchP;
+  });
+
+  data.sort((a,b) => {
+    if (sortKey === 'nama') return sortDir * a.nama.localeCompare(b.nama);
+    if (sortKey === 'pusat') return sortDir * a.pusat.localeCompare(b.pusat);
+    if (sortKey === 'pct') {
+      const pa = a.target > 0 ? a.berjaya/a.target : 0;
+      const pb = b.target > 0 ? b.berjaya/b.target : 0;
+      return sortDir * (pa - pb);
+    }
+    return sortDir * (a[sortKey] - b[sortKey]);
+  });
+
+  const totalTarget = data.reduce((s,d) => s+d.target,0);
+  const totalBerjaya = data.reduce((s,d) => s+d.berjaya,0);
+  const overall = totalTarget > 0 ? Math.round(totalBerjaya/totalTarget*100) : 0;
+  document.getElementById('statsBar').innerHTML = `
+    <div class="stat"><b>${data.length}</b>pensyarah</div>
+    <div class="stat"><b>${totalTarget}</b>jumlah target</div>
+    <div class="stat"><b>${totalBerjaya}</b>berjaya dilaksana</div>
+    <div class="stat"><b>${overall}%</b>pencapaian (subset ini)</div>
+  `;
+
+  const arr = key => `<span class="sort-arrow">${sortKey===key?(sortDir>0?'↑':'↓'):'↕'}</span>`;
+  let html = `<table><thead><tr>
+    <th onclick="sortBy('nama')">#  Pensyarah ${arr('nama')}</th>
+    <th onclick="sortBy('pusat')">Pusat ${arr('pusat')}</th>
+    <th>Kursus</th>
+    <th onclick="sortBy('kelas')">Kls ${arr('kelas')}</th>
+    <th onclick="sortBy('target')">Target ${arr('target')}</th>
+    <th onclick="sortBy('berjaya')">Berjaya ${arr('berjaya')}</th>
+    <th onclick="sortBy('pct')">Pencapaian ${arr('pct')}</th>
+    <th>Status</th>
+  </tr></thead><tbody>`;
+
+  if (data.length === 0) {
+    html += `<tr><td colspan="8" class="empty">Tiada rekod ditemui.</td></tr>`;
+  } else {
+    data.forEach((d,i) => {
+      const pct = d.target > 0 ? Math.round(d.berjaya/d.target*100) : 0;
+      const st = getStatus(pct, d.tidakAktif);
+      const shortPusat = d.pusat.replace('TVETMARA ','');
+      const shortKursus = d.kursus.length > 28 ? d.kursus.substring(0,28)+'…' : d.kursus;
+      html += `<tr>
+        <td style="font-weight:500">${d.nama}</td>
+        <td style="color:var(--color-text-secondary)">${shortPusat}</td>
+        <td style="color:var(--color-text-secondary);font-size:11.5px">${shortKursus}</td>
+        <td style="text-align:center">${d.tidakAktif ? '—' : d.kelas}</td>
+        <td style="text-align:center">${d.tidakAktif && d.target===0 ? '—' : d.target}</td>
+        <td style="text-align:center;font-weight:500">${d.berjaya}</td>
+        <td>
+          ${d.tidakAktif ? `<span style="color:var(--color-text-tertiary);font-size:11px">${d.sebab||'—'}</span>` : `
+          <div class="pct-bar">
+            <div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:${barColor(pct)}"></div></div>
+            <span class="pct-text" style="color:${barColor(pct)}">${pct}%</span>
+          </div>`}
+        </td>
+        <td><span class="badge ${st.cls}">${st.label}</span></td>
+      </tr>`;
+    });
+  }
+  html += '</tbody></table>';
+  document.getElementById('tableWrap').innerHTML = html;
+}
+
+function renderKursus(q) {
+  let data = kursusData.filter(d => {
+    return !q || d.kod.toLowerCase().includes(q) || d.nama.toLowerCase().includes(q);
+  });
+  data.sort((a,b) => {
+    if (sortKey === 'kod') return sortDir * a.kod.localeCompare(b.kod);
+    if (sortKey === 'nama') return sortDir * a.nama.localeCompare(b.nama);
+    if (sortKey === 'pct') {
+      const pa = a.target > 0 ? a.berjaya/a.target : 0;
+      const pb = b.target > 0 ? b.berjaya/b.target : 0;
+      return sortDir * (pa - pb);
+    }
+    return sortDir * (a[sortKey] - b[sortKey]);
+  });
+
+  const totalT = data.reduce((s,d) => s+d.target,0);
+  const totalB = data.reduce((s,d) => s+d.berjaya,0);
+  const ov = totalT > 0 ? Math.round(totalB/totalT*100) : 0;
+  document.getElementById('statsBar').innerHTML = `
+    <div class="stat"><b>${data.length}</b>kursus</div>
+    <div class="stat"><b>${totalT}</b>jumlah target</div>
+    <div class="stat"><b>${totalB}</b>berjaya dilaksana</div>
+    <div class="stat"><b>${ov}%</b>pencapaian (subset ini)</div>
+  `;
+
+  const arr = key => `<span class="sort-arrow">${sortKey===key?(sortDir>0?'↑':'↓'):'↕'}</span>`;
+  let html = `<table><thead><tr>
+    <th onclick="sortBy('kod')">Kod ${arr('kod')}</th>
+    <th onclick="sortBy('nama')">Nama Kursus ${arr('nama')}</th>
+    <th onclick="sortBy('target')">Target ${arr('target')}</th>
+    <th onclick="sortBy('berjaya')">Berjaya ${arr('berjaya')}</th>
+    <th onclick="sortBy('pct')">Pencapaian ${arr('pct')}</th>
+    <th>Status</th>
+  </tr></thead><tbody>`;
+
+  data.forEach(d => {
+    const pct = d.target > 0 ? Math.round(d.berjaya/d.target*100) : 0;
+    const st = getStatus(pct, false);
+    html += `<tr>
+      <td style="font-family:var(--font-mono);font-size:11.5px;color:var(--color-text-secondary)">${d.kod}</td>
+      <td style="font-weight:500">${d.nama}</td>
+      <td style="text-align:center">${d.target||'—'}</td>
+      <td style="text-align:center;font-weight:500">${d.berjaya}</td>
+      <td>
+        <div class="pct-bar">
+          <div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:${barColor(pct)}"></div></div>
+          <span class="pct-text" style="color:${barColor(pct)}">${d.target>0?pct+'%':'—'}</span>
+        </div>
+      </td>
+      <td><span class="badge ${d.target===0?'c-i':st.cls}">${d.target===0?'Tiada Data':st.label}</span></td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById('tableWrap').innerHTML = html;
+}
+
+populatePusat();
+render();
+</script>
